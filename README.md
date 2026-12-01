@@ -91,9 +91,10 @@ docker compose up --build
 - Backend API Docs: `http://localhost:8000/docs`
 
 ### Option B — Cloud Deploy (Render Blueprint)
-This repository includes [render.yaml](render.yaml) provisioning PostgreSQL, Redis, the FastAPI backend, and the Next.js frontend in one blueprint:
+This repository includes [render.yaml](render.yaml) deploying `trustmesh-backend` and `trustmesh-frontend`:
 1. Push to GitHub (`main`).
 2. In Render, choose **New → Blueprint**, select `MIHIR-1304/trustmesh`, and apply.
+3. When prompted for `TRUSTMESH_DATABASE_URL`, paste a PostgreSQL connection string (from Render PostgreSQL, [Neon](https://neon.tech), or [Supabase](https://supabase.com)). Optional `TRUSTMESH_REDIS_URL` can also be added in Environment settings for multi-replica rate limiting.
 
 ### Option C — Local Development
 

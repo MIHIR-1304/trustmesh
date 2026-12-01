@@ -1,15 +1,4 @@
-databases:
-  - name: trustmesh-db
-    plan: free
-    databaseName: trustmesh
-    user: trustmesh
-
 services:
-  - type: keyvalue
-    name: trustmesh-redis
-    plan: free
-    ipAllowList: []
-
   - type: web
     name: trustmesh-backend
     runtime: docker
@@ -25,14 +14,7 @@ services:
       - key: TRUSTMESH_COOKIE_SECURE
         value: "true"
       - key: TRUSTMESH_DATABASE_URL
-        fromDatabase:
-          name: trustmesh-db
-          property: connectionString
-      - key: TRUSTMESH_REDIS_URL
-        fromService:
-          type: keyvalue
-          name: trustmesh-redis
-          property: connectionString
+        sync: false
 
   - type: web
     name: trustmesh-frontend
