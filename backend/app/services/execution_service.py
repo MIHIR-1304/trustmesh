@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import ipaddress
+import socket
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlparse
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,6 +25,30 @@ from app.services.realtime import realtime_hub
 from app.services.risk_service import adjust_agent_trust, assess_risk
 
 REVERSIBLE_ACTIONS = {"sandbox_kv_write", "config_flag_update", "data_mutation", "config_change"}
+
+
+def _validate_safe_webhook_url(url: str) -> str | None:
+    """Reject non-HTTPS URLs and private/loopback/link-local targets to prevent SSRF."""
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        return "Webhook connector URL must use https:// with a valid hostname."
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM)
+    except OSError:
+        return f"Unable to resolve webhook hostname '{parsed.hostname}'."
+    for info in infos:
+        ip_str = info[4][0]
+        ip_obj = ipaddress.ip_address(ip_str)
+        if (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        ):
+            return f"SSRF guard blocked disallowed IP address '{ip_str}' for webhook target."
+    return None
 
 
 def _perform_controlled_execution(
@@ -115,6 +143,57 @@ def _perform_controlled_execution(
         execution_rec.result_message = (
             "Authorized via gateway (no external connector attached to target resource; safe no-op recorded)."
         )
+        return
+
+    if connector.connector_type == "webhook":
+        target_url = str(connector.config_json.get("url") or connector.endpoint_or_scope)
+        ssrf_err = _validate_safe_webhook_url(target_url)
+        if ssrf_err:
+            execution_rec.reversible = False
+            execution_rec.status = "failed"
+            execution_rec.executed_at = datetime.now(timezone.utc)
+            execution_rec.after_state_json = {"connector_id": connector.id, "blocked_reason": ssrf_err}
+            execution_rec.result_message = ssrf_err
+            return
+
+        try:
+            with httpx.Client(timeout=5.0, follow_redirects=False) as http_client:
+                resp = http_client.post(
+                    target_url,
+                    json={
+                        "action_request_id": action_req.id,
+                        "action_type": action_req.action_type,
+                        "resource": action_req.resource,
+                        "intent_summary": action_req.intent_summary,
+                        "parameters": action_req.parameters_json,
+                    },
+                    headers={"User-Agent": "TRUSTMESH-Gateway/1.0"},
+                )
+            execution_rec.reversible = False
+            execution_rec.executed_at = datetime.now(timezone.utc)
+            execution_rec.after_state_json = {
+                "connector_id": connector.id,
+                "connector_type": connector.connector_type,
+                "resource": action_req.resource,
+                "http_status": resp.status_code,
+                "dispatched": 200 <= resp.status_code < 300,
+            }
+            if 200 <= resp.status_code < 300:
+                execution_rec.status = "executed"
+                execution_rec.result_message = (
+                    f"Dispatched webhook to '{connector.name}' (HTTP {resp.status_code})."
+                )
+            else:
+                execution_rec.status = "failed"
+                execution_rec.result_message = (
+                    f"Webhook connector '{connector.name}' returned HTTP {resp.status_code}."
+                )
+        except Exception as exc:
+            execution_rec.reversible = False
+            execution_rec.status = "failed"
+            execution_rec.executed_at = datetime.now(timezone.utc)
+            execution_rec.after_state_json = {"connector_id": connector.id, "error": str(exc)[:200]}
+            execution_rec.result_message = f"Webhook dispatch failed: {str(exc)[:180]}"
         return
 
     execution_rec.reversible = False

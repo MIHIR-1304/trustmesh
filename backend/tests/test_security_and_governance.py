@@ -296,3 +296,112 @@ def test_simulation_isolation_approval_rollback_and_vault_tamper_evidence(
     assert verify_broken.status_code == 200
     assert verify_broken.json()["valid"] is False
     assert verify_broken.json()["broken_at_sequence"] == 2
+
+
+def test_team_rbac_password_rotation_ssrf_guard_and_healthcheck(client: TestClient):
+    # Healthcheck verifies DB connectivity
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["database"] == "connected"
+
+    csrf = _register_and_auth(client, email="admin@acme.example.com", org_name="Acme Corp")
+
+    # Admin provisions a read-only viewer
+    add_res = client.post(
+        "/api/v1/auth/team",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "email": "viewer@acme.example.com",
+            "full_name": "Audit Viewer",
+            "password": "ViewerPass!2026",
+            "role": "viewer",
+        },
+    )
+    assert add_res.status_code == 201
+    viewer_id = add_res.json()["id"]
+
+    # Admin cannot demote the last active admin
+    team_list = client.get("/api/v1/auth/team").json()
+    admin_id = next(m["id"] for m in team_list if m["role"] == "admin")
+    demote_last = client.patch(
+        f"/api/v1/auth/team/{admin_id}",
+        headers={"X-CSRF-Token": csrf},
+        json={"role": "viewer"},
+    )
+    assert demote_last.status_code == 400
+
+    # Sign in as viewer in separate cookie jar and verify RBAC blocks mutations
+    viewer_client = TestClient(client.app)
+    login_v = viewer_client.post(
+        "/api/v1/auth/login",
+        json={"email": "viewer@acme.example.com", "password": "ViewerPass!2026"},
+    )
+    assert login_v.status_code == 200
+    v_csrf = login_v.json()["csrf_token"]
+
+    blocked_policy = viewer_client.post(
+        "/api/v1/policies",
+        headers={"X-CSRF-Token": v_csrf},
+        json={
+            "name": "Unauthorized",
+            "effect": "allow",
+            "actions": ["*"],
+            "resource_patterns": ["*"],
+        },
+    )
+    assert blocked_policy.status_code == 403
+
+    # Admin configures an internal SSRF webhook target -> execution gateway blocks it safely
+    ag_res = client.post(
+        "/api/v1/agents",
+        headers={"X-CSRF-Token": csrf},
+        json={"name": "HookBot", "environment": "staging"},
+    )
+    agent_id = ag_res.json()["agent"]["id"]
+    agent_key = ag_res.json()["issued_api_key"]
+
+    client.post(
+        "/api/v1/connectors",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "name": "Internal Metadata Trap",
+            "connector_type": "webhook",
+            "endpoint_or_scope": "https://127.0.0.1/internal-secret",
+        },
+    )
+    client.post(
+        "/api/v1/policies",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "name": "Allow Webhook Dispatch",
+            "effect": "allow",
+            "priority": 10,
+            "actions": ["webhook_dispatch"],
+            "resource_patterns": ["https://127.0.0.1/*"],
+        },
+    )
+    ssrf_act = client.post(
+        "/api/v1/agent-gateway/act",
+        headers={"X-Agent-Key": agent_key},
+        json={
+            "action_type": "webhook_dispatch",
+            "resource": "https://127.0.0.1/internal-secret",
+            "intent_summary": "Attempt internal loopback webhook",
+        },
+    )
+    assert ssrf_act.status_code == 201
+    assert ssrf_act.json()["execution_record"]["status"] == "failed"
+    assert "SSRF guard blocked" in ssrf_act.json()["execution_record"]["result_message"]
+
+    # Bad Ed25519 signature rejected on gateway
+    bad_sig = client.post(
+        "/api/v1/agent-gateway/act",
+        headers={"X-Agent-Key": agent_key, "X-Agent-Signature": "aW52YWxpZA=="},
+        json={
+            "action_type": "data_read",
+            "resource": "staging/metrics",
+            "intent_summary": "Signed request check",
+        },
+    )
+    assert bad_sig.status_code == 401
+    assert viewer_id is not None and agent_id is not None

@@ -697,6 +697,21 @@ export default function AgentRegistryPage() {
                     {selected.public_key_pem}
                   </pre>
                 </details>
+
+                <details className="text-xs">
+                  <summary className="cursor-pointer font-mono text-acid hover:underline">
+                    Agent Gateway SDK &amp; cURL Integration Snippet
+                  </summary>
+                  <pre className="mt-2 p-3 bg-[#11120F] border border-obsidian-border font-mono text-[11px] text-stone-warm overflow-x-auto">{`curl -X POST http://localhost:3000/api/v1/agent-gateway/act \\
+  -H "Content-Type: application/json" \\
+  -H "X-Agent-Key: <${selected.credentials[0]?.key_prefix || "tm_agt_..."}>" \\
+  -d '{
+    "action_type": "sandbox_kv_write",
+    "resource": "${selected.environment}/flags/demo",
+    "intent_summary": "Update runtime configuration flag",
+    "parameters_json": {"enabled": true}
+  }'`}</pre>
+                </details>
               </div>
 
               {/* Scoped Permissions */}

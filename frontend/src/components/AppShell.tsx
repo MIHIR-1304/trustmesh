@@ -16,6 +16,7 @@ import {
   Radar,
   Scale,
   SlidersHorizontal,
+  Users,
   X,
 } from "lucide-react";
 import { TrustMeshWordmark } from "./TrustMeshLogo";
@@ -129,6 +130,17 @@ export function AppShell({
           })}
           <div className="pt-3 mt-3 border-t border-obsidian-border space-y-1">
             <Link
+              href="/team"
+              className={`flex items-center gap-3 px-3 py-2 text-xs font-mono uppercase tracking-wider border ${
+                pathname === "/team"
+                  ? "bg-obsidian-elevated border-obsidian-borderStrong text-acid"
+                  : "border-transparent text-stone-muted hover:text-stone-warm"
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              Team &amp; Access
+            </Link>
+            <Link
               href="/onboarding"
               className={`flex items-center gap-3 px-3 py-2 text-xs font-mono uppercase tracking-wider border ${
                 pathname === "/onboarding"
@@ -229,6 +241,13 @@ export function AppShell({
                     </Link>
                   );
                 })}
+                <Link
+                  href="/team"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-3 py-2.5 text-xs font-mono uppercase text-stone-muted"
+                >
+                  Team &amp; Access
+                </Link>
                 <Link
                   href="/onboarding"
                   onClick={() => setMobileMenuOpen(false)}

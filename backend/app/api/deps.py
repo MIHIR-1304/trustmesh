@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import hash_token, rate_limiter, verify_signed_token
+from app.core.security import hash_token, rate_limiter, verify_agent_signature, verify_signed_token
 from app.models.agent import Agent, AgentCredential
 from app.models.auth import Organization, User, UserSession
 
@@ -123,10 +123,11 @@ def require_roles(*allowed_roles: str) -> Callable:
     return _dep
 
 
-def get_authenticated_agent(
+async def get_authenticated_agent(
     request: Request,
     db: Session = Depends(get_db),
     x_agent_key: str | None = Header(default=None),
+    x_agent_signature: str | None = Header(default=None),
 ) -> Agent:
     check_rate_limit(request)
     if not x_agent_key:
@@ -153,6 +154,13 @@ def get_authenticated_agent(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Agent record not found.",
         )
+    if x_agent_signature:
+        raw_body = await request.body()
+        if not verify_agent_signature(agent.public_key_pem, raw_body, x_agent_signature.strip()):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Ed25519 X-Agent-Signature verification failed.",
+            )
     cred.last_used_at = datetime.now(timezone.utc)
     db.flush()
     return agent

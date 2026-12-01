@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from sqlalchemy import text
 
 from app.api.routes import (
     actions,
@@ -20,7 +21,7 @@ from app.api.routes import (
     ws,
 )
 from app.core.config import get_settings
-from app.core.database import Base, engine
+from app.core.database import Base, SessionLocal, engine
 from app.core.telemetry import logger
 
 settings = get_settings()
@@ -69,7 +70,17 @@ async def safe_unhandled_exception_handler(request: Request, exc: Exception):
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "service": "trustmesh-api", "env": settings.env}
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "degraded", "service": "trustmesh-api", "database": "unreachable"},
+        )
+    finally:
+        db.close()
+    return {"status": "ok", "service": "trustmesh-api", "env": settings.env, "database": "connected"}
 
 
 app.include_router(auth.router, prefix=settings.api_prefix)

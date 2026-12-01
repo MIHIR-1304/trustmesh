@@ -64,6 +64,7 @@ Autonomous AI agents increasingly hold API keys, execute tool calls, modify infr
 | 06 | **Simulation Lab** | `/simulation` | Isolated virtual sandbox (`isolated_environment=True`) to test hypothetical agent actions and candidate policy overrides side-by-side (**Baseline** vs **Simulated**) with zero production side effects. |
 | 07 | **Execution Control** | `/execution` | Server-side RBAC-enforced human approval & denial queue, agent quarantine controls, controlled sandbox state commits, and deterministic **state rollback** for supported reversible operations. |
 | 08 | **Evidence Vault** | `/vault` | Append-only SHA-256 hash-chained audit ledger (`prev_hash` → `event_hash`), full-chain cryptographic verification, and JSON/CSV audit report export. |
+| 09 | **Team & Access** | `/team` | Provision organization operators (`admin`, `security_operator`, `auditor`, `viewer`), manage RBAC roles, deactivate accounts, and rotate passwords with session revocation. |
 | — | **Brand & Onboarding** | `/brand`, `/onboarding` | Obsidian Industrial Intelligence design tokens (`#11120F`, `#C7F36B`, `#FF875B`, `#D8D0BE`), custom topology mark, and guided first-run deployment checklist. |
 
 ---
@@ -89,7 +90,12 @@ docker compose up --build
 - Web Console: `http://localhost:3000`
 - Backend API Docs: `http://localhost:8000/docs`
 
-### Option B — Local Development
+### Option B — Cloud Deploy (Render Blueprint)
+This repository includes [render.yaml](render.yaml) provisioning PostgreSQL, Redis, the FastAPI backend, and the Next.js frontend in one blueprint:
+1. Push to GitHub (`main`).
+2. In Render, choose **New → Blueprint**, select `MIHIR-1304/trustmesh`, and apply.
+
+### Option C — Local Development
 
 #### 1. Backend (`FastAPI` + `uv`)
 ```bash

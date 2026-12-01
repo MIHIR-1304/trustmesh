@@ -4,7 +4,7 @@ import secrets
 from functools import lru_cache
 from typing import List
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +26,16 @@ class Settings(BaseSettings):
     secret_key: str = Field(default_factory=lambda: _DEV_EPHEMERAL_SECRET)
     database_url: str = "sqlite:///./trustmesh.db"
     redis_url: str | None = None
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _normalize_postgres_url(cls, value: str) -> str:
+        if isinstance(value, str):
+            if value.startswith("postgres://"):
+                return value.replace("postgres://", "postgresql+psycopg://", 1)
+            if value.startswith("postgresql://"):
+                return value.replace("postgresql://", "postgresql+psycopg://", 1)
+        return value
 
     cors_origins: List[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     cookie_secure: bool = False

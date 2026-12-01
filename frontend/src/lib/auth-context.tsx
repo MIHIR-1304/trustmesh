@@ -58,9 +58,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const wsBase =
-      process.env.NEXT_PUBLIC_WS_URL ||
-      `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.hostname}:8000`;
+    const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const defaultWsBase =
+      window.location.port === "3000" &&
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+        ? `${wsProto}//${window.location.hostname}:8000`
+        : `${wsProto}//${window.location.host}`;
+    const wsBase = process.env.NEXT_PUBLIC_WS_URL || defaultWsBase;
     let socket: WebSocket | null = null;
     let alive = true;
 

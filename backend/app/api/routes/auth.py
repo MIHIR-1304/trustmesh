@@ -17,14 +17,22 @@ from app.api.deps import (
 )
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.security import create_signed_token, hash_password, hash_token, verify_password
+from app.core.security import (
+    create_signed_token,
+    hash_password,
+    hash_token,
+    verify_password,
+)
 from app.models.auth import Organization, User, UserSession
 from app.schemas.auth import (
     AuthSessionResponse,
+    ChangePasswordRequest,
     LoginRequest,
     OrganizationOut,
     OrganizationUpdate,
     RegisterRequest,
+    TeamMemberCreate,
+    TeamMemberUpdate,
     UserOut,
 )
 from app.services.audit_service import append_audit_event
@@ -261,3 +269,146 @@ def update_organization(
     db.commit()
     db.refresh(org)
     return OrganizationOut.model_validate(org)
+
+
+@router.get("/team", response_model=list[UserOut])
+def list_team_members(
+    ctx: tuple[User, Organization, UserSession] = Depends(
+        require_roles("admin", "security_operator", "auditor")
+    ),
+    db: Session = Depends(get_db),
+):
+    _, org, _ = ctx
+    members = db.execute(
+        select(User).where(User.organization_id == org.id).order_by(User.created_at.asc())
+    ).scalars().all()
+    return [UserOut.model_validate(m) for m in members]
+
+
+@router.post("/team", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def create_team_member(
+    payload: TeamMemberCreate,
+    ctx: tuple[User, Organization, UserSession] = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    actor, org, _ = ctx
+    email_norm = payload.email.lower().strip()
+    if db.execute(select(User).where(User.email == email_norm)).scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+
+    member = User(
+        organization_id=org.id,
+        email=email_norm,
+        full_name=payload.full_name.strip(),
+        password_hash=hash_password(payload.password),
+        role=payload.role,
+        is_active=True,
+    )
+    db.add(member)
+    db.flush()
+
+    append_audit_event(
+        db,
+        organization_id=org.id,
+        actor=actor.email,
+        event_type="team.member_added",
+        severity="info",
+        summary=f"Added operator '{member.email}' with role '{member.role}'",
+        payload={"member_id": member.id, "email": member.email, "role": member.role},
+    )
+    db.commit()
+    db.refresh(member)
+    return UserOut.model_validate(member)
+
+
+@router.patch("/team/{member_id}", response_model=UserOut)
+def update_team_member(
+    member_id: str,
+    payload: TeamMemberUpdate,
+    ctx: tuple[User, Organization, UserSession] = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    actor, org, _ = ctx
+    member = db.execute(
+        select(User).where(User.id == member_id, User.organization_id == org.id)
+    ).scalar_one_or_none()
+    if member is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found.")
+
+    # Guard against removing or disabling the last active admin
+    if member.role == "admin" and (
+        (payload.role is not None and payload.role != "admin") or payload.is_active is False
+    ):
+        other_admins = db.execute(
+            select(User).where(
+                User.organization_id == org.id,
+                User.role == "admin",
+                User.is_active.is_(True),
+                User.id != member.id,
+            )
+        ).scalars().all()
+        if not other_admins:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot demote or disable the last active organization admin.",
+            )
+
+    if payload.role is not None:
+        member.role = payload.role
+    if payload.is_active is not None:
+        member.is_active = payload.is_active
+        if not payload.is_active:
+            for sess in db.execute(
+                select(UserSession).where(UserSession.user_id == member.id, UserSession.revoked.is_(False))
+            ).scalars().all():
+                sess.revoked = True
+
+    append_audit_event(
+        db,
+        organization_id=org.id,
+        actor=actor.email,
+        event_type="team.member_updated",
+        severity="warning",
+        summary=f"Updated member '{member.email}' (role={member.role}, active={member.is_active})",
+        payload={"member_id": member.id, **payload.model_dump(exclude_none=True)},
+    )
+    db.commit()
+    db.refresh(member)
+    return UserOut.model_validate(member)
+
+
+@router.post("/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    ctx: tuple[User, Organization, UserSession] = Depends(get_current_session_and_user),
+    db: Session = Depends(get_db),
+):
+    user, org, current_sess = ctx
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect.")
+
+    user.password_hash = hash_password(payload.new_password)
+    # Revoke all other active sessions for this user
+    for sess in db.execute(
+        select(UserSession).where(
+            UserSession.user_id == user.id,
+            UserSession.revoked.is_(False),
+            UserSession.id != current_sess.id,
+        )
+    ).scalars().all():
+        sess.revoked = True
+
+    append_audit_event(
+        db,
+        organization_id=org.id,
+        actor=user.email,
+        event_type="auth.password_changed",
+        severity="warning",
+        summary=f"Operator '{user.email}' updated password and revoked other sessions",
+        payload={"user_id": user.id},
+    )
+    db.commit()
+    return {"status": "password_updated"}

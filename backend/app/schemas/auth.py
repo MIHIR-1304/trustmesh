@@ -53,3 +53,20 @@ class AuthSessionResponse(BaseModel):
     user: UserOut
     organization: OrganizationOut
     csrf_token: str
+
+
+class TeamMemberCreate(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=10, max_length=128)
+    role: str = Field(pattern="^(admin|security_operator|auditor|viewer)$")
+
+
+class TeamMemberUpdate(BaseModel):
+    role: str | None = Field(default=None, pattern="^(admin|security_operator|auditor|viewer)$")
+    is_active: bool | None = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)

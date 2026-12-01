@@ -117,16 +117,66 @@ def generate_agent_credential() -> tuple[str, str, str]:
     return raw_secret, prefix, hash_token(raw_secret)
 
 
+def verify_agent_signature(
+    public_key_pem: str, payload_bytes: bytes, signature_b64: str
+) -> bool:
+    """Verify an Ed25519 detached signature against an agent's stored public key."""
+    try:
+        pub = serialization.load_pem_public_key(public_key_pem.encode("utf-8"))
+        if not isinstance(pub, ed25519.Ed25519PublicKey):
+            return False
+        sig = base64.b64decode(signature_b64)
+        pub.verify(sig, payload_bytes)
+        return True
+    except Exception:
+        return False
+
+
 # ---------------------------------------------------------------------------
-# Sliding-window Rate Limiter (Redis optional, thread-safe memory fallback)
+# Sliding-window Rate Limiter (Redis when configured, thread-safe memory fallback)
 # ---------------------------------------------------------------------------
 
 class SlidingWindowRateLimiter:
     def __init__(self) -> None:
         self._lock = Lock()
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
+        self._redis_client = None
+        self._redis_checked = False
+
+    def _get_redis(self):
+        if self._redis_checked:
+            return self._redis_client
+        self._redis_checked = True
+        settings = get_settings()
+        if not settings.redis_url:
+            return None
+        try:
+            import redis
+
+            client = redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1)
+            client.ping()
+            self._redis_client = client
+        except Exception:
+            self._redis_client = None
+        return self._redis_client
 
     def check(self, key: str, limit: int, window_seconds: int = 60) -> tuple[bool, int]:
+        r = self._get_redis()
+        if r is not None:
+            try:
+                bucket_id = int(time.time() // window_seconds)
+                redis_key = f"tm:rl:{key}:{bucket_id}"
+                pipe = r.pipeline()
+                pipe.incr(redis_key)
+                pipe.expire(redis_key, window_seconds + 2)
+                count, _ = pipe.execute()
+                if int(count) > limit:
+                    ttl = max(1, int(r.ttl(redis_key)))
+                    return False, ttl
+                return True, 0
+            except Exception:
+                pass
+
         now = time.monotonic()
         cutoff = now - window_seconds
         with self._lock:
