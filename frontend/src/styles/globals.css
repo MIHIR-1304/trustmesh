@@ -1,0 +1,177 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+  --tm-bg: #11120f;
+  --tm-surface: #191b16;
+  --tm-elevated: #22241e;
+  --tm-border: #2e3128;
+  --tm-border-strong: #3f4337;
+  --tm-accent-primary: #c7f36b;
+  --tm-accent-secondary: #ff875b;
+  --tm-warm-neutral: #d8d0be;
+  --tm-muted: #999a8d;
+  --tm-critical: #e5534b;
+  --tm-warning: #e2a336;
+  --tm-secure: #c7f36b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--tm-bg);
+  color: var(--tm-warm-neutral);
+  font-family: var(--font-sans), "IBM Plex Sans", system-ui, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle industrial micro-grid texture for technical depth */
+.tm-industrial-grid {
+  background-image:
+    linear-gradient(to right, rgba(216, 208, 190, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(216, 208, 190, 0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.tm-panel {
+  background-color: var(--tm-surface);
+  border: 1px solid var(--tm-border);
+}
+
+.tm-panel-elevated {
+  background-color: var(--tm-elevated);
+  border: 1px solid var(--tm-border-strong);
+}
+
+.tm-kicker {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tm-muted);
+}
+
+.tm-headline {
+  font-family: var(--font-display), "Space Grotesk", system-ui, sans-serif;
+  letter-spacing: -0.025em;
+  color: var(--tm-warm-neutral);
+}
+
+.tm-input {
+  width: 100%;
+  background-color: #131510;
+  border: 1px solid var(--tm-border-strong);
+  color: var(--tm-warm-neutral);
+  padding: 0.5625rem 0.75rem;
+  font-size: 0.875rem;
+  border-radius: 2px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.tm-input:focus {
+  outline: none;
+  border-color: var(--tm-accent-primary);
+  box-shadow: 0 0 0 1px rgba(199, 243, 107, 0.25);
+}
+
+.tm-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--tm-accent-primary);
+  color: #11120f;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.5625rem 1rem;
+  border-radius: 2px;
+  transition: transform 120ms ease, background-color 150ms ease;
+}
+
+.tm-btn-primary:hover:not(:disabled) {
+  background-color: #d4f886;
+  transform: translateY(-1px);
+}
+
+.tm-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tm-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--tm-elevated);
+  color: var(--tm-warm-neutral);
+  border: 1px solid var(--tm-border-strong);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.03em;
+  padding: 0.5rem 0.9rem;
+  border-radius: 2px;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.tm-btn-secondary:hover:not(:disabled) {
+  border-color: var(--tm-warm-neutral);
+  background-color: #292c25;
+}
+
+.tm-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: rgba(229, 83, 75, 0.12);
+  color: #f47c75;
+  border: 1px solid rgba(229, 83, 75, 0.45);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 2px;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.tm-btn-danger:hover:not(:disabled) {
+  background-color: rgba(229, 83, 75, 0.22);
+  border-color: #e5534b;
+}
+
+@keyframes tm-pulse-node {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.tm-node-pulse {
+  animation: tm-pulse-node 3.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
