@@ -91,10 +91,10 @@ docker compose up --build
 - Backend API Docs: `http://localhost:8000/docs`
 
 ### Option B — Cloud Deploy (Render Blueprint)
-This repository includes [render.yaml](render.yaml) deploying `trustmesh-backend` and `trustmesh-frontend`:
+This repository includes a unified [Dockerfile](Dockerfile) and [render.yaml](render.yaml) designed to deploy seamlessly on Render's free tier:
 1. Push to GitHub (`main`).
-2. In Render, choose **New → Blueprint**, select `MIHIR-1304/trustmesh`, and apply.
-3. When prompted for `TRUSTMESH_DATABASE_URL`, paste a PostgreSQL connection string (from Render PostgreSQL, [Neon](https://neon.tech), or [Supabase](https://supabase.com)). Optional `TRUSTMESH_REDIS_URL` can also be added in Environment settings for multi-replica rate limiting.
+2. In Render, choose **New → Blueprint**, select `MIHIR-1304/trustmesh`, and click **Apply**.
+3. For persistent production storage across restarts, add `TRUSTMESH_DATABASE_URL` (e.g., from [Neon](https://neon.tech), [Supabase](https://supabase.com), or Render PostgreSQL) in the Render service's **Environment** tab. Optional `TRUSTMESH_REDIS_URL` enables multi-replica rate limiting.
 
 ### Option C — Local Development
 

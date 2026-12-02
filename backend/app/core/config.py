@@ -30,12 +30,14 @@ class Settings(BaseSettings):
     @field_validator("database_url", mode="before")
     @classmethod
     def _normalize_postgres_url(cls, value: str) -> str:
-        if isinstance(value, str):
-            if value.startswith("postgres://"):
-                return value.replace("postgres://", "postgresql+psycopg://", 1)
-            if value.startswith("postgresql://"):
-                return value.replace("postgresql://", "postgresql+psycopg://", 1)
-        return value
+        if not isinstance(value, str) or not value.strip():
+            return "sqlite:///./trustmesh.db"
+        v = value.strip()
+        if v.startswith("postgres://"):
+            return v.replace("postgres://", "postgresql+psycopg://", 1)
+        if v.startswith("postgresql://"):
+            return v.replace("postgresql://", "postgresql+psycopg://", 1)
+        return v
 
     cors_origins: List[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     cookie_secure: bool = False

@@ -1,11 +1,11 @@
 services:
   - type: web
-    name: trustmesh-backend
+    name: trustmesh
     runtime: docker
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     plan: free
-    healthCheckPath: /health
+    healthCheckPath: /api/v1/health
     envVars:
       - key: TRUSTMESH_ENV
         value: production
@@ -13,18 +13,3 @@ services:
         generateValue: true
       - key: TRUSTMESH_COOKIE_SECURE
         value: "true"
-      - key: TRUSTMESH_DATABASE_URL
-        sync: false
-
-  - type: web
-    name: trustmesh-frontend
-    runtime: docker
-    dockerfilePath: ./frontend/Dockerfile
-    dockerContext: ./frontend
-    plan: free
-    envVars:
-      - key: BACKEND_INTERNAL_URL
-        fromService:
-          type: web
-          name: trustmesh-backend
-          property: hostport

@@ -68,7 +68,18 @@ async def safe_unhandled_exception_handler(request: Request, exc: Exception):
     )
 
 
+@app.get("/")
+def root_info():
+    return {
+        "service": "TRUSTMESH API",
+        "status": "ok",
+        "health": "/health",
+        "docs": "/docs",
+    }
+
+
 @app.get("/health")
+@app.get("/api/v1/health")
 def health_check():
     db = SessionLocal()
     try:
